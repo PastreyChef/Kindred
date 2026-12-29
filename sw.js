@@ -1,7 +1,7 @@
 /* Kindred app files, kept on the device so the app opens with no internet.
    VERSION and FILES are filled in by build.py; a new build makes the phone
    fetch the new files in the background and offer a restart. */
-const VERSION = "067eb82e3b";
+const VERSION = "8abea4b454";
 const FILES = ["./", "index.html", "manifest.webmanifest", "countries-10m.json", "countries-50m.json", "fonts.css", "gazetteer.txt", "icon-192.png", "icon-512.png", "lib/OrbitControls.js", "lib/d3.min.js", "lib/three.min.js", "lib/topojson-client.min.js", "lib/xlsx.full.min.js", "merge.js", "places-gaz.json", "sync.js"];
 const CACHE = "kindred-app-" + VERSION;
 self.addEventListener("install", e => {
