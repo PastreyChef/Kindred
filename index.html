@@ -400,7 +400,7 @@ details.more[open] summary{margin-bottom:8px}
 <div id="modalRoot"></div>
 <div class="toast" id="toast" hidden role="status"></div>
 
-<script>window.KINDRED_CFG={"owner": "PastreyChef", "repo": "Kindred-data", "branch": "main", "version": "8abea4b454"};</script>
+<script>window.KINDRED_CFG={"owner": "PastreyChef", "repo": "Kindred-data", "branch": "main", "version": "15768913a7"};</script>
 <script src="merge.js"></script>
 <script src="sync.js"></script>
 <script src="lib/three.min.js"></script>
@@ -688,7 +688,7 @@ function computeLayout() {
 S.axis = (() => { try { return localStorage.getItem("kindred-axis") || "year"; } catch (e) { return "year"; } })();
 S.yearAxisOn = () => S.axis === "year" && !!(S.layout && S.layout.yr);
 const YPG = 28;                                  // years per generation step of height
-const yrRad = h => 1.4 + Math.max(0, h) * 0.13;
+const yrRad = h => 1.4 + Math.max(0, h) * 0.24;
 const YS = 1.8;                                   // extra room between families in the year layout  // radius of the direct-line cone, h years before the centre person
 function yearLayout(L) {
   const home = L.homeId; if (!home) return; const T = computeTimeline(); const kids = L.kids;
@@ -748,20 +748,26 @@ function yearLayout(L) {
     for (const F of D) { F.off = new Map(F.mem.map(id => [id, [xz.get(id)[0] - F.c[0], xz.get(id)[1] - F.c[1]]])); let r = F.rr; for (const o of F.off.values()) r = Math.max(r, Math.hypot(o[0], o[1])); F.R = r + MIND * 0.7;
       const ys = F.kids.map(id => (ref - year.get(id)) / YPG * GH); F.y0 = Math.min(...ys) - GH * 0.15; F.y1 = Math.max(...ys) + GH * 0.15; }
     const GAPF = MIND * 0.9; const movable = D.filter(F => !F.anch && F.mem.length);
+    // A family and its own children's family are meant to sit one under the other, so they never push each other.
+    const kin = (A, B) => A.par.some(q => B.kids.includes(q)) || B.par.some(q => A.kids.includes(q));
     // a direct-line family can swing round its direct-line child (who stays put on the cone), but not drift away
     const swing = D.filter(F => F.anch && F.rr > 0 && F.mem.length); for (const F of swing) { const dk = F.kids.find(id => direct.has(id)); F.p = xz.get(dk).slice(); F.c0 = F.c.slice(); F.m0 = new Map(F.mem.map(id => [id, xz.get(id).slice()])); F.L = Math.hypot(F.c0[0] - F.p[0], F.c0[1] - F.p[1]); F.anch = false; F.sw = true; }
+    for (const A of D) { A.kinOf = new Set(); A.wed = new Map(); }
+    for (let i = 0; i < D.length; i++) for (let j = i + 1; j < D.length; j++) { const A = D[i], B = D[j]; if (kin(A, B)) { A.kinOf.add(B); B.kinOf.add(A); continue; }
+      // the brothers and sisters of a married couple on the direct line: the two rings meet where the couple stand, back to back
+      if (A.sw && B.sw) { const a = A.kids.find(x => direct.has(x)), b = B.kids.find(x => direct.has(x)); if (partnersOf(S.people.get(a)).includes(b)) { const g = Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]); const w = A.L + B.L + g * 0.85; A.wed.set(B, w); B.wed.set(A, w); } } }
     // start each direct-line ring facing whichever way has the most free room (straight out from the middle if that's clear)
     { const done = D.filter(F => !F.sw); const base = F => Math.atan2(F.c0[1] - F.p[1], F.c0[0] - F.p[0]);
       for (const F of swing.slice().sort((a, b) => a.y0 - b.y0)) { let best = null, bs = Infinity;
         for (let k = 0; k < 24; k++) { const th = base(F) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12; const c = [F.p[0] + F.L * Math.cos(th), F.p[1] + F.L * Math.sin(th)];
-          let sc = Math.ceil(k / 2) * 0.05; for (const G of done) { if (G.y1 < F.y0 || F.y1 < G.y0) continue; const d = Math.hypot(c[0] - G.c[0], c[1] - G.c[1]); sc += Math.max(0, F.R + G.R + GAPF - d); }
+          let sc = Math.ceil(k / 2) * 0.05; for (const G of done) { if (G.y1 < F.y0 || F.y1 < G.y0 || F.kinOf.has(G)) continue; const d = Math.hypot(c[0] - G.c[0], c[1] - G.c[1]); sc += Math.max(0, (F.wed.get(G) || F.R + G.R + GAPF) - d); }
           if (sc < bs) { bs = sc; best = c; } }
         F.c = best; done.push(F); } }
     for (let round = 0; round < 4; round++) {
       for (const F of movable) { let x = 0, z = 0, k = 0; for (const q of F.par) if (xz.has(q)) { x += xz.get(q)[0]; z += xz.get(q)[1]; k++; } F.t = k ? [x / k, z / k] : F.c.slice(); if (round === 0) F.c = F.t.slice(); }
       for (let it = 0; it < 400; it++) { let moved = 0;
-        for (let i = 0; i < D.length; i++) for (let j = i + 1; j < D.length; j++) { const A = D[i], B = D[j]; if (A.y1 < B.y0 || B.y1 < A.y0) continue; if (A.anch && B.anch) continue; if ((A.sw || B.sw) && it % 2) { /* let swung rings settle */ }
-          let dx = B.c[0] - A.c[0], dz = B.c[1] - A.c[1]; let d = Math.hypot(dx, dz); const need = A.R + B.R + GAPF; if (d >= need) continue; if (d < 1e-3) { dx = hash(A.key + B.key) - .5; dz = hash(B.key + A.key) - .5; d = Math.hypot(dx, dz); }
+        for (let i = 0; i < D.length; i++) for (let j = i + 1; j < D.length; j++) { const A = D[i], B = D[j]; if (A.y1 < B.y0 || B.y1 < A.y0) continue; if (A.anch && B.anch) continue; if (A.kinOf ? A.kinOf.has(B) : false) continue;
+          let dx = B.c[0] - A.c[0], dz = B.c[1] - A.c[1]; let d = Math.hypot(dx, dz); const need = (A.wed && A.wed.get(B)) || A.R + B.R + GAPF; if (d >= need) continue; if (d < 1e-3) { dx = hash(A.key + B.key) - .5; dz = hash(B.key + A.key) - .5; d = Math.hypot(dx, dz); }
           const push = (need - d) / d; const wa = A.anch ? 0 : B.anch ? 1 : 0.5, wb = 1 - wa; A.c[0] -= dx * push * wa; A.c[1] -= dz * push * wa; B.c[0] += dx * push * wb; B.c[1] += dz * push * wb; moved++; }
         for (const F of movable) { F.c[0] += (F.t[0] - F.c[0]) * 0.03; F.c[1] += (F.t[1] - F.c[1]) * 0.03; }
         for (const F of swing) { let vx = F.c[0] - F.p[0], vz = F.c[1] - F.p[1]; const d = Math.hypot(vx, vz) || 1; F.c = [F.p[0] + vx / d * F.L, F.p[1] + vz / d * F.L]; }
